@@ -110,6 +110,18 @@
             .page-header { padding: 18px 16px; margin-bottom: 12px; }
             .scroll-help { padding: 10px 12px; }
         }
+
+        /* MODIFICA 8: su smartphone niente scorrimento orizzontale.
+           Il contenitore segue la larghezza dello schermo; i due pannelli
+           vengono disposti in verticale dal piccolo script dopo Plotly. */
+        @media (max-width: 760px) {
+            .scroll-help { display: none; }
+            .plot-scroll { overflow-x: hidden; }
+            .plot-scroll > div {
+                width: 100% !important;
+                height: auto !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -3757,5 +3769,96 @@ return Plotly;
             </div>
         </section>
     </main>
+
+    <!-- MODIFICA 9: cambia solo il layout dei pannelli su smartphone.
+         Il codice Plotly qui sopra rimane identico. Nessuna modifica ai dati,
+         ai colori, alle dimensioni dei marker, alle soglie o all'interazione. -->
+    <script>
+    window.addEventListener('load', function () {
+        const plot = document.querySelector('#plot-scroll .plotly-graph-div');
+        const container = document.getElementById('plot-scroll');
+        const mobile = window.matchMedia('(max-width: 760px)');
+
+        // Salva il layout desktop originale per ripristinarlo al cambio di schermo.
+        const original = JSON.parse(JSON.stringify(plot.layout));
+        let lastWidth = null;
+        let isMobile = false;
+        let pending = Promise.resolve();
+
+        function updateLayout() {
+            if (mobile.matches) {
+                const width = container.clientWidth;
+                if (isMobile && lastWidth === width) return;
+                lastWidth = width;
+                isMobile = true;
+
+                // Due pannelli quadrati, con spazio per i titoli degli assi.
+                const margin = {l: 54, r: 18, t: 120, b: 125, autoexpand: false};
+                const side = Math.max(100, width - margin.l - margin.r);
+                const gap = 90;
+                const plotHeight = 2 * side + gap;
+                const lowerEnd = side / plotHeight;
+
+                return Plotly.relayout(plot, {
+                    width: width,
+                    height: plotHeight + margin.t + margin.b,
+                    margin: margin,
+
+                    // C1/C5 sopra; C2/C6 sotto. Stessi assi e stesse scale.
+                    'xaxis.domain': [0, 1],
+                    'yaxis.domain': [1 - lowerEnd, 1],
+                    'xaxis2.domain': [0, 1],
+                    'yaxis2.domain': [0, lowerEnd],
+
+                    // Riposiziona i titoli esistenti, senza aggiungere testo.
+                    'annotations[0].x': 0.5,
+                    'annotations[0].y': 1,
+                    'annotations[1].x': 0.5,
+                    'annotations[1].y': lowerEnd,
+                    'annotations[0].font.size': 15,
+                    'annotations[1].font.size': 15,
+                    'title.font.size': 18,
+
+                    // Mantiene la legenda condivisa e i pulsanti originali.
+                    'legend.y': -0.10,
+                    'legend.font.size': 12,
+                    'legend.title.side': 'top',
+                    'updatemenus[0].xanchor': 'left',
+                    'updatemenus[0].y': 1.075
+                });
+            }
+
+            // Su desktop, ripristina esattamente il layout iniziale.
+            if (isMobile) {
+                isMobile = false;
+                lastWidth = null;
+                return Plotly.relayout(plot, {
+                    width: original.width,
+                    height: original.height,
+                    margin: original.margin,
+                    'xaxis.domain': original.xaxis.domain,
+                    'yaxis.domain': original.yaxis.domain,
+                    'xaxis2.domain': original.xaxis2.domain,
+                    'yaxis2.domain': original.yaxis2.domain,
+                    annotations: original.annotations,
+                    'title.font.size': original.title.font.size,
+                    'legend.y': original.legend.y,
+                    'legend.font.size': original.legend.font.size,
+                    'legend.title.side': original.legend.title.side || null,
+                    'updatemenus[0].xanchor': original.updatemenus[0].xanchor || null,
+                    'updatemenus[0].y': original.updatemenus[0].y
+                });
+            }
+        }
+
+        // Applica il layout all'apertura e quando cambia la larghezza.
+        // relayout non ricrea le tracce: zoom, hover e legenda restano attivi.
+        function scheduleUpdate() {
+            pending = pending.then(updateLayout).catch(console.error);
+        }
+        scheduleUpdate();
+        window.addEventListener('resize', scheduleUpdate);
+    });
+    </script>
 </body>
 </html>
